@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="fi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Oikoluku – Voikko</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body>
+  <main class="container">
+    <header><span class="eyebrow">Paikallinen tekstintarkistin</span><h1>Oikoluku</h1><p>Tarkista suomenkielisen tekstin oikeinkirjoitus ja mahdolliset yhdyssanat erikseen Voikolla.</p></header>
+    <section class="panel" aria-labelledby="input-title">
+      <div class="section-heading"><h2 id="input-title">Tarkistettava teksti</h2><span id="counter">0 / 20 000 merkkiä</span></div>
+      <textarea id="text" maxlength="20000" spellcheck="false" aria-label="Tarkistettava teksti" placeholder="Kirjoita tai liitä suomenkielinen teksti tähän..."></textarea>
+      <div class="actions"><button id="check" type="button">Tarkista oikeinkirjoitus</button><button id="check-compounds" class="secondary" type="button">Tarkista yhdyssanat</button><button id="clear" class="secondary" type="button">Tyhjennä</button><button id="copy" class="secondary" type="button" disabled>Kopioi teksti</button></div>
+    </section>
+    <section class="panel" aria-labelledby="results-title">
+      <h2 id="results-title">Tarkistuksen tulokset</h2>
+      <p id="status" class="muted" role="status" aria-live="polite">Tulokset näkyvät tässä tarkistuksen jälkeen.</p>
+      <div id="preview" class="preview" aria-label="Tarkistettu teksti" hidden></div>
+      <div id="compound-list" class="compound-list" hidden></div>
+      <div id="details" class="details" aria-live="polite" hidden></div>
+    </section>
+    <footer>Teksti käsitellään omalla tietokoneellasi. Ei käyttäjätiliä eikä ulkopuolisia API-kutsuja.</footer>
+  </main>
+</body>
+</html>
