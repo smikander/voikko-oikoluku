@@ -1,0 +1,10 @@
+OIKOLUKU - TIETOTURVATESTIEN LISAOSA
+
+1. Pura paketti muualle kuin projektikansioon.
+2. Kopioi VAIN tests/test_security.py projektin nykyiseen tests-kansioon.
+   Ala kopioi erillista tests-kansiota projektin juureen uutena projektikopiona.
+3. Aja projektin juuresta: python -m pytest -q
+
+Mukana on 6 testitapausta (parametroitu testi ajetaan kahdesti).
+Testit edellyttavat viimeisinta tietoturvapaivitettya app.py-tiedostoa.
+Tama paketti ei muuta sovelluksen lahdekoodia.
