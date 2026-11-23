@@ -1,46 +1,96 @@
-import unittest
-from unittest.mock import patch
-from app import app, check_text
+import pytest
+import app as application
 
-class FakeChecker:
-    def spell(self, word):
-        return word != 'virhe'
-    def suggest(self, word):
-        return ['virheet']
 
-class AppTests(unittest.TestCase):
-    def setUp(self):
-        self.client = app.test_client()
+from fake_voikko import FakeVoikko
 
-    def test_check_text(self):
-        self.assertEqual(check_text('Tämä virhe.', FakeChecker()), [
-            {
-                'type': 'spelling',
-                'word': 'virhe',
-                'start': 5,
-                'end': 10,
-                'suggestions': ['virheet']
-            }
-        ])
+@pytest.fixture
+def checker(monkeypatch):
+    fake = FakeVoikko()
+    monkeypatch.setattr(application, "get_voikko", lambda: fake)
+    return fake
 
-    def test_invalid_request(self):
-        self.assertEqual(self.client.post('/api/check', json={'text': 1}).status_code, 400)
 
-    def test_empty_text(self):
-        self.assertEqual(self.client.post('/api/check', json={'text': ''}).json, {'issues': []})
+@pytest.fixture
+def client():
+    application.app.config.update(TESTING=True)
+    return application.app.test_client()
 
-    def test_oversized_text(self):
-        self.assertEqual(self.client.post('/api/check', json={'text': 'a' * 20001}).status_code, 400)
 
-    @patch('app.get_voikko')
-    def test_api(self, get_voikko):
-        checker = get_voikko.return_value
-        checker.spell.side_effect = lambda word: word != 'virhe'
-        checker.suggest.return_value = ['virheet']
-        response = self.client.post('/api/check', json={'text': 'Tämä virhe.'})
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json['issues'][0]['word'], 'virhe')
-        checker.terminate.assert_called_once()
+@pytest.mark.parametrize("word", ["näppäinmistö", "kirjotusvirhe", "ilmotuksen", "kolleega", "perusteelisen"])
+def test_spelling_detects_known_mistakes(word):
+    issues = application.check_text(f"Alussa {word} lopussa", FakeVoikko())
+    assert [issue["word"] for issue in issues] == [word]
+    assert issues[0]["suggestions"] == ["korjaus", "vaihtoehto"]
 
-if __name__ == '__main__':
-    unittest.main()
+
+def test_spelling_offsets_and_correct_words():
+    text = "Kissa ja näppäinmistö."
+    issues = application.check_text(text, FakeVoikko())
+    assert len(issues) == 1
+    issue = issues[0]
+    assert text[issue["start"]:issue["end"]] == "näppäinmistö"
+    assert issue["type"] == "spelling"
+
+
+def test_index(client):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert b"<!doctype html>" in response.data.lower()
+
+
+@pytest.mark.parametrize("payload", [None, [], {"text": 123}, {"other": "x"}])
+def test_invalid_payload(client, payload):
+    response = client.post("/api/check", json=payload)
+    assert response.status_code == 400
+    assert "error" in response.get_json()
+
+
+def test_invalid_json(client):
+    response = client.post("/api/check", data="{", content_type="application/json")
+    assert response.status_code == 400
+
+
+def test_invalid_mode(client):
+    response = client.post("/api/check", json={"text": "hei", "mode": "unknown"})
+    assert response.status_code == 400
+
+
+def test_too_long(client):
+    response = client.post("/api/check", json={"text": "a" * (application.MAX_CHARS + 1)})
+    assert response.status_code == 400
+
+
+def test_blank_skips_voikko(client, monkeypatch):
+    monkeypatch.setattr(application, "get_voikko", lambda: (_ for _ in ()).throw(AssertionError("Should not load")))
+    assert client.post("/api/check", json={"text": "   "}).get_json() == {"issues": []}
+
+
+def test_spelling_api_and_cleanup(client, checker):
+    response = client.post("/api/check", json={"text": "Kissa näppäinmistö", "mode": "spelling"})
+    assert response.status_code == 200
+    assert [i["word"] for i in response.get_json()["issues"]] == ["näppäinmistö"]
+    assert checker.terminated
+
+
+def test_default_mode_is_spelling(client, checker):
+    response = client.post("/api/check", json={"text": "kolleega"})
+    assert response.status_code == 200
+    assert response.get_json()["issues"][0]["type"] == "spelling"
+
+
+def test_compound_api(client, checker):
+    response = client.post("/api/check", json={"text": "sähkö posti viestit", "mode": "compound"})
+    assert response.status_code == 200
+    assert any(i["suggestions"] == ["sähköpostiviestit"] for i in response.get_json()["issues"])
+    assert checker.terminated
+
+
+@pytest.mark.parametrize("error", [ImportError("missing"), OSError("dll"), RuntimeError("dictionary")])
+def test_voikko_unavailable(client, monkeypatch, error):
+    def fail():
+        raise error
+    monkeypatch.setattr(application, "get_voikko", fail)
+    response = client.post("/api/check", json={"text": "Kissa"})
+    assert response.status_code == 503
+    assert "error" in response.get_json()
